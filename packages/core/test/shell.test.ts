@@ -138,5 +138,21 @@ describe("shell", () => {
     test.skipIf(!alias)("resolves a configured app execution alias", () => {
       expect(ShellSelect.resolve({ priority: "config" }, alias!.file)).toBe(alias!.file)
     })
+
+    test("resolves a drive-less POSIX shell path on Windows via PATH lookup", async () => {
+      await using directory = await tmpdir()
+      const exe = path.join(directory.path, "opencode-test-zsh.exe")
+      await fs.writeFile(exe, "")
+      const prevPath = process.env.PATH
+      process.env.PATH = `${directory.path}${path.delimiter}${prevPath ?? ""}`
+      try {
+        await withShell("/usr/bin/opencode-test-zsh", () => {
+          expect(ShellSelect.resolve({ priority: "config" }).toLowerCase()).toBe(exe.toLowerCase())
+        })
+      } finally {
+        if (prevPath === undefined) delete process.env.PATH
+        else process.env.PATH = prevPath
+      }
+    })
   }
 })

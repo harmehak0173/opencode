@@ -70,7 +70,10 @@ function full(file: string, options?: Options, bin?: string) {
   if (process.platform !== "win32") return file
   const shell = FSUtil.windowsPath(file)
   if (path.win32.dirname(shell) !== ".") {
-    if (shell.startsWith("/") && name(shell) === "bash") return gitbash(options, bin) || shell
+    if (shell.startsWith("/")) {
+      if (name(shell) === "bash") return gitbash(options, bin) || shell
+      return findExecutable(path.posix.basename(shell), bin) || shell
+    }
     return shell
   }
   if (name(shell) === "bash") return gitbash(options, bin) || findExecutable(shell, bin) || shell

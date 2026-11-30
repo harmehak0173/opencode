@@ -293,3 +293,29 @@ describe("PersistentPty handoff", () => {
     }),
   )
 })
+
+describe("PersistentPty login shell args", () => {
+  it.live("adds -l for POSIX login shells and preserves non-login or existing login flags", () =>
+    Effect.gen(function* () {
+      const daemon = yield* fakeDaemon()
+      yield* Effect.gen(function* () {
+        const pty = yield* PersistentPty.Service
+        const directory = yield* tmpdirScoped()
+        const sessionID = Session.ID.make("ses_login_args")
+
+        yield* pty.create(sessionID, { command: "/usr/bin/zsh", args: [], cwd: directory.path, title: "test", env: {} })
+        yield* pty.create(sessionID, { command: "C:/tools/pwsh.exe", args: [], cwd: directory.path, title: "test", env: {} })
+        yield* pty.create(sessionID, { command: "/usr/bin/zsh", args: ["-l"], cwd: directory.path, title: "test", env: {} })
+        yield* pty.create(sessionID, { command: "/usr/bin/bash", args: ["--login"], cwd: directory.path, title: "test", env: {} })
+
+        const creates = daemon.requests.filter((item) => item.op === "create_pty")
+        expect(creates.map((item) => ({ program: item.program, args: item.args }))).toEqual([
+          { program: "/usr/bin/zsh", args: ["-l"] },
+          { program: "C:/tools/pwsh.exe", args: [] },
+          { program: "/usr/bin/zsh", args: ["-l"] },
+          { program: "/usr/bin/bash", args: ["--login"] },
+        ])
+      }).pipe(Effect.provide(layer(daemon)))
+    }),
+  )
+})
