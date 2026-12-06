@@ -928,6 +928,32 @@ describe("Session.prompt", () => {
     }),
   )
 
+  it.effect("rejects password-protected PDF attachments before storing", () =>
+    Effect.gen(function* () {
+      yield* setup
+      const session = yield* Session.Service
+      const encrypted = Buffer.from(
+        "%PDF-1.4\n1 0 obj\n<<>>\nendobj\ntrailer\n<< /Size 2 /Root 1 0 R /Encrypt 2 0 R >>\n%%EOF\n",
+      ).toString("base64")
+      const uri = `data:application/pdf;base64,${encrypted}`
+
+      const error = yield* session
+        .prompt({
+          sessionID,
+          text: "Inspect this",
+          files: [{ uri, name: "statement.pdf" }],
+          resume: false,
+        })
+        .pipe(Effect.flip)
+
+      expect(error).toMatchObject({
+        _tag: "Session.AttachmentError",
+        uri: "statement.pdf",
+        message: "Password-protected PDF attachments are not supported: statement.pdf",
+      })
+    }),
+  )
+
   it.effect("streams durable Session events after an aggregate sequence", () =>
     Effect.gen(function* () {
       yield* setup

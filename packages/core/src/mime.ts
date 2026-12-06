@@ -33,6 +33,63 @@ export function detectMedia(bytes: Uint8Array) {
 /** The bare type, lowercased and without parameters: `Application/PDF; name=a.pdf` is `application/pdf`. */
 export const essence = (mime: string) => mime.split(";", 1)[0].trim().toLowerCase()
 
+const PDF_ENCRYPT_TOKEN = /\/Encrypt(?=[\s</[\](){}%0-9]|$)/
+
+/** True when a PDF's trailer or cross-reference stream dictionary declares `/Encrypt`. */
+export function isEncryptedPdf(bytes: Uint8Array): boolean {
+  if (detectMedia(bytes) !== "application/pdf") return false
+  const text = Buffer.from(bytes).toString("latin1")
+  const trailerRe = /(?:^|[\s\r\n])trailer\s*<</g
+  for (let match = trailerRe.exec(text); match !== null; match = trailerRe.exec(text)) {
+    const dict = slicePdfDict(text, match.index + match[0].length - 2)
+    if (dict && PDF_ENCRYPT_TOKEN.test(dict)) return true
+  }
+  const xrefRe = /\/Type\s*\/XRef(?![A-Za-z0-9_])/g
+  for (let match = xrefRe.exec(text); match !== null; match = xrefRe.exec(text)) {
+    const open = findEnclosingPdfDictStart(text, match.index)
+    if (open === -1) continue
+    const dict = slicePdfDict(text, open)
+    if (dict && PDF_ENCRYPT_TOKEN.test(dict)) return true
+  }
+  return false
+}
+
+function findEnclosingPdfDictStart(text: string, pos: number): number {
+  let depth = 0
+  const floor = Math.max(0, pos - 4096)
+  for (let i = pos - 1; i >= floor; i--) {
+    if (text[i] === ">" && text[i - 1] === ">") {
+      depth++
+      i--
+    } else if (text[i] === "<" && text[i + 1] === "<") {
+      if (depth === 0) return i
+      depth--
+      i--
+    }
+  }
+  return -1
+}
+
+function slicePdfDict(text: string, start: number): string | undefined {
+  let depth = 0
+  let i = start
+  while (i < text.length - 1) {
+    if (text[i] === "<" && text[i + 1] === "<") {
+      depth++
+      i += 2
+      continue
+    }
+    if (text[i] === ">" && text[i + 1] === ">") {
+      depth--
+      i += 2
+      if (depth === 0) return text.slice(start, i)
+      continue
+    }
+    i++
+  }
+  return undefined
+}
+
 // Audio and video formats Gemini, the main model family that accepts them, documents. Other containers stay binary files,
 // since a stored attachment the provider rejects would fail every later request.
 export const audioVideo = new Set([

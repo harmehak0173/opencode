@@ -93,3 +93,29 @@ describe("Mime.detect", () => {
     expect(Mime.detect(ftyp("0000001c667479704d344120000002004d34412069736f6d69736f3200000008"))).toBe("audio/mp4")
   })
 })
+
+describe("Mime.isEncryptedPdf", () => {
+  test("detects trailer /Encrypt dictionary entries", () => {
+    const pdf = Buffer.from("%PDF-1.4\n1 0 obj\n<<>>\nendobj\ntrailer\n<< /Size 2 /Root 1 0 R /Encrypt 2 0 R >>\n%%EOF\n")
+    expect(Mime.isEncryptedPdf(pdf)).toBe(true)
+  })
+
+  test("detects PDF 1.5+ XRef stream /Encrypt entries", () => {
+    const pdf = Buffer.from(
+      "%PDF-1.5\n5 0 obj\n<< /DecodeParms << /Columns 4 /Predictor 12 >> /Type /XRef /Size 6 /Encrypt 4 0 R >>\nstream\n\x00\x01\nendstream\nendobj\n%%EOF\n",
+      "latin1",
+    )
+    expect(Mime.isEncryptedPdf(pdf)).toBe(true)
+  })
+
+  test("ignores normal PDFs, non-PDF bytes, and body text mentioning /Encrypt", () => {
+    const normal = Buffer.from("%PDF-1.4\n1 0 obj\n<<>>\nendobj\ntrailer\n<< /Size 2 /Root 1 0 R >>\n%%EOF\n")
+    const bodyText = Buffer.from(
+      "%PDF-1.4\n1 0 obj\n<< /Length 25 >>\nstream\nBT (/Encrypt 2 0 R) Tj ET\nendstream\nendobj\ntrailer\n<< /Size 2 /Root 1 0 R >>\n%%EOF\n",
+    )
+    const notPdf = Buffer.from("trailer << /Encrypt 2 0 R >>")
+    expect(Mime.isEncryptedPdf(normal)).toBe(false)
+    expect(Mime.isEncryptedPdf(bodyText)).toBe(false)
+    expect(Mime.isEncryptedPdf(notPdf)).toBe(false)
+  })
+})

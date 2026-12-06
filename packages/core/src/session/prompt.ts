@@ -132,6 +132,11 @@ const materializeAttachment = Effect.fn("SessionPrompt.materializeAttachment")(f
     detected === "application/octet-stream"
       ? fallbackMime(resolved.declared, fileName ? FSUtil.mimeType(fileName) : undefined)
       : detected
+  if (mime === "application/pdf" && Mime.isEncryptedPdf(resolved.bytes))
+    return yield* new AttachmentError({
+      uri: label,
+      message: `Password-protected PDF attachments are not supported: ${label}`,
+    })
   const content =
     mime === "text/plain" && resolved.start !== undefined
       ? Buffer.from(
